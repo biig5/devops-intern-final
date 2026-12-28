@@ -64,8 +64,26 @@ Docker daemon: running
 
 ### healthcheck.sh
 
-[Fill in after writing it.]
+Checks that a URL answers with HTTP 200. The URL is the first argument and defaults to `http://localhost:8080`. It exits 0 on success and 1 on failure, with a diagnostic on stderr.
 
+```sh
+./scripts/healthcheck.sh [URL]
+shellcheck scripts/healthcheck.sh
+```
+
+Success case:
+
+```text
+[paste the real output of the example.com run here]
+exit code: 0
+```
+
+Failure case (nothing is listening on the port):
+
+```text
+[paste the real output of the localhost:9999 run here]
+exit code: 1
+```
 ## Task 3: Containerisation
 
 [Fill in.]
@@ -87,7 +105,7 @@ Docker daemon: running
 1. **`Permission denied` when running a script.** The file was not executable. Fixed with `chmod +x scripts/sysinfo.sh`, then recorded in Git with `git update-index --chmod=+x`.
 2. **ShellCheck warning SC3040 about `pipefail`.** Strict POSIX does not define `pipefail`. The scripts enable it only if the shell supports it, and a `# shellcheck disable=SC3040` comment marks that as deliberate.
 3. **`set -o pipefail` fails on `dash` (`/bin/sh` on Ubuntu).** Used the guarded line `(set -o pipefail) 2>/dev/null && set -o pipefail` so the script runs on shells with and without it.
-
+4. **`Permission denied` (exit code 126) on a new script, and the script committed as mode 100644.** A new file is not executable by default. Fixed with `chmod +x` and `git update-index --chmod=+x`, then confirmed with `git ls-files --stage` showing `100755`. Lesson: create the file, make it executable, verify the mode, and only then commit.
 ## Known limitations
 
 [Fill in honestly at the end.]
