@@ -1,0 +1,13 @@
+# IDE metadata
+.idea/
+.vscode/
+*.iml
+
+# OS and editor files
+.DS_Store
+*.swp
+
+# Logs, secrets and keys
+*.log
+.env
+*.pem
