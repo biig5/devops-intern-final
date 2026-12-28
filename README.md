@@ -21,10 +21,10 @@ source (GitHub) --> CI (GitHub Actions: lint, build, test, publish)
 
 | Tool | Version |
 |---|---|
-| Docker | [fill in: docker --version] |
-| ShellCheck | [fill in: shellcheck --version] |
-| Nomad | [fill in once installed] |
-| Consul | [fill in once installed] |
+| Docker | [version 29.8.1] |
+| ShellCheck | [version: 0.11.0] |
+| Nomad | [Nomad 2.1.1] |
+| Consul | [Consul 2.1.1.] |
 
 ## Quick Start
 
