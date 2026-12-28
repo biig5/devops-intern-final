@@ -137,8 +137,42 @@ Published image in GitHub Container Registry, with both tags:
 ![GHCR package](docs/screenshots/ghcr-package.png)
 ## Task 5: Orchestration with Nomad
 
-[Fill in.]
+## Task 5: Orchestration with Nomad
 
+`nomad/nginx-app.nomad.hcl` deploys the image published by the CI pipeline.
+
+| Requirement | How it is met |
+|---|---|
+| `type = "service"`, one group, one task, docker driver | `job "nginx-app"`, group `web`, task `nginx` |
+| Image from GHCR, tag as an HCL variable | `variable "image_tag"`, default is the commit SHA of a published build (never `latest`) |
+| Resources | 100 MHz CPU and 64 MB memory, with no deviation from the brief (the idle container uses a few MB) |
+| Dynamic port | `port "http" { to = 8080 }`, Nomad picks a free host port |
+| Consul service and health check | service `nginx-app`, HTTP check on `/healthz`, interval 10s, timeout 2s |
+| Rolling update | `max_parallel = 1`, `min_healthy_time = "10s"`, `healthy_deadline = "2m"`, `auto_revert = true` |
+| Restart and reschedule | `restart` (3 attempts, then delay) and `reschedule` (exponential delay, unlimited) |
+
+The group has `count = 2` so that the rolling update replaces one allocation while the other keeps serving. `shutdown_delay = "5s"` lets Consul stop routing to an instance before its container stops.
+
+Agents used (single node, development mode):
+
+```sh
+consul agent -dev
+sudo nomad agent -dev
+```
+
+Validate, plan, run, status and a request through the dynamic port:
+
+```text
+[paste the contents of ~/task5-final-evidence.txt here]
+```
+
+### Rolling update with automatic rollback
+
+To prove `auto_revert`, I deployed an image tag that does not exist (`-var image_tag=does-not-exist`). Nomad replaced one allocation, which could not pull the image, and kept the other one serving. After the progress deadline the deployment failed and Nomad rolled back to the last stable version by itself.
+
+```text
+[paste the failed deployment status and the allocation events from ~/task5-evidence-clean.txt here]
+```
 ## Task 6: Log aggregation with Loki
 
 [Fill in.]
@@ -150,7 +184,9 @@ Published image in GitHub Container Registry, with both tags:
 3. **`set -o pipefail` fails on `dash` (`/bin/sh` on Ubuntu).** Used the guarded line `(set -o pipefail) 2>/dev/null && set -o pipefail` so the script runs on shells with and without it.
 4. **`Permission denied` (exit code 126) on a new script, and the script committed as mode 100644.** A new file is not executable by default. Fixed with `chmod +x` and `git update-index --chmod=+x`, then confirmed with `git ls-files --stage` showing `100755`. Lesson: create the file, make it executable, verify the mode, and only then commit.
 5. **hadolint warnings DL3066 and DL3025.** `USER nginx` used a name and the `HEALTHCHECK` used shell form. Changed to the numeric `USER 101:101` and the JSON form `CMD ["sh", "-c", "..."]`, so the lint job passes.
-6. **hadolint warnings DL3066 and DL3025.** `USER nginx` used a name and the `HEALTHCHECK` used shell form. Changed to the numeric `USER 101:101` and the JSON form `CMD ["sh", "-c", "..."]`, so the lint job passes.
+6. **`nomad job validate` warning: services defined but no `shutdown_delay`.** Added `shutdown_delay = "5s"` to the group, and the warning disappeared.
+7. **A failed deployment took about 10 minutes to roll back.** Nomad waits for the progress deadline (10 minutes by default) before `auto_revert` triggers, and `reschedule` was unlimited, so it kept retrying meanwhile. With more time I would shorten `progress_deadline` in the `update` block.
 ## Known limitations
 
-[Fill in honestly at the end.]
+- Nomad and Consul run in single-node `-dev` mode, with no TLS, ACLs or persistent state, and both allocations share one machine, so there is no real high availability.
+- The job pulls a public image by commit SHA. A private registry would need credentials, for example from Nomad Variables.
