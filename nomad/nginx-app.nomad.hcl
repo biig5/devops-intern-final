@@ -17,6 +17,7 @@ job "nginx-app" {
 
   group "web" {
     count = 2
+    shutdown_delay = "5s"
 
     network {
       port "http" {
