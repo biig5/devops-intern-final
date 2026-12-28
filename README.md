@@ -86,12 +86,55 @@ exit code: 1
 ```
 ## Task 3: Containerisation
 
-[Fill in.]
+The image is built from `app/Dockerfile` on the pinned base `nginx:1.27-alpine-slim`. NGINX runs as the non-root user (UID 101) on port 8080, serves a static page and exposes `/healthz`. The `BUILD_SHA` build argument is shown in the page and in an `X-Build-SHA` response header. The `HEALTHCHECK` instruction polls `/healthz`.
 
+Build and run:
+
+```sh
+docker build --build-arg BUILD_SHA="$(git rev-parse HEAD)" -t devops-intern-final:local ./app
+docker run -d --name web -p 8080:8080 devops-intern-final:local
+```
+
+Observed output (image size, both endpoints, non-root check, health status and the health check script):
+
+```text
+docker build --build-arg BUILD_SHA="$(git rev-parse HEAD)" -t devops-intern-final:local ./app
+docker run -d --name web -p 8080:8080 devops-intern-final:local
+sleep 35
+{
+  echo "== docker images =="; docker images devops-intern-final
+  echo; echo "== curl / =="; curl -si http://localhost:8080/
+  echo; echo "== curl /healthz =="; curl -si http://localhost:8080/healthz
+  echo; echo "== user inside container =="; docker exec web id
+  echo; echo "== health status =="; docker inspect --format '{{.State.Health.Status}}' web
+  echo; echo "== healthcheck.sh =="; ./scripts/healthcheck.sh http://localhost:8080; echo "exit code: $?"
+} 2>&1 | tee ~/task3-evidence.txt
+docker stop web && docker rm web
+```
+
+The image is 19.5 MB, well under the 60 MB limit.
 ## Task 4: Continuous integration
 
-[Fill in.]
+`.github/workflows/ci.yml` runs on every push and pull request to `main`, as four chained jobs. Each job only starts if the previous one succeeded (`needs:`), so a failing test stops the pipeline before anything is published.
 
+| Job | What it does |
+|---|---|
+| `lint` | ShellCheck on `scripts/` and hadolint on `app/Dockerfile` |
+| `build` | Builds the image with `BUILD_SHA=${{ github.sha }}` and passes it on as an artifact |
+| `test` | Loads that image, starts the container, waits for `/healthz`, then runs `scripts/healthcheck.sh` |
+| `publish` | On push to `main` only: pushes the image to `ghcr.io` tagged with the commit SHA and `latest` |
+
+Security: the workflow has `contents: read` by default, and only `publish` gets `packages: write`. It authenticates with the built-in `GITHUB_TOKEN`, so no long-lived credentials are stored in the repository. Third-party actions are pinned to major versions.
+
+Run on `main` after the merge, with all four jobs green (lint, build, test, publish):
+
+![Run on main](docs/screenshots/ci-main-run.png)
+
+Run link: https://github.com/biig5/devops-intern-final/actions/runs/52397181421
+
+Published image in GitHub Container Registry, with both tags:
+
+![GHCR package](docs/screenshots/ghcr-package.png)
 ## Task 5: Orchestration with Nomad
 
 [Fill in.]
@@ -107,6 +150,7 @@ exit code: 1
 3. **`set -o pipefail` fails on `dash` (`/bin/sh` on Ubuntu).** Used the guarded line `(set -o pipefail) 2>/dev/null && set -o pipefail` so the script runs on shells with and without it.
 4. **`Permission denied` (exit code 126) on a new script, and the script committed as mode 100644.** A new file is not executable by default. Fixed with `chmod +x` and `git update-index --chmod=+x`, then confirmed with `git ls-files --stage` showing `100755`. Lesson: create the file, make it executable, verify the mode, and only then commit.
 5. **hadolint warnings DL3066 and DL3025.** `USER nginx` used a name and the `HEALTHCHECK` used shell form. Changed to the numeric `USER 101:101` and the JSON form `CMD ["sh", "-c", "..."]`, so the lint job passes.
+6. **hadolint warnings DL3066 and DL3025.** `USER nginx` used a name and the `HEALTHCHECK` used shell form. Changed to the numeric `USER 101:101` and the JSON form `CMD ["sh", "-c", "..."]`, so the lint job passes.
 ## Known limitations
 
 [Fill in honestly at the end.]
