@@ -175,8 +175,29 @@ To prove `auto_revert`, I deployed an image tag that does not exist (`-var image
 ```
 ## Task 6: Log aggregation with Loki
 
-[Fill in.]
+## Task 6: Log aggregation with Loki
 
+The stack in `monitoring/` runs Loki, Promtail and Grafana with Docker Compose. Promtail finds the containers Nomad creates for the `nginx-app` job through the Docker socket and ships their logs to Loki. The full setup notes, queries and problems are in [`monitoring/loki_setup.md`](monitoring/loki_setup.md).
+
+Start it (Nomad, Consul and the `nginx-app` job must already be running):
+
+```sh
+cd monitoring
+docker compose up -d
+docker compose ps -a
+```
+
+Labels applied by Promtail: `job` and `service` (`nginx-app`), `container` (`nginx-<allocation id>`) and `nomad_alloc_id`.
+
+Query that isolates the NGINX access log lines with a non-200 status, run after requesting a path that does not exist:
+
+```logql
+{job="nginx-app"} | pattern `<ip> - <_> [<_>] "<method> <path> <_>" <status> <size> "<_>" "<ua>"` | status != "200"
+```
+
+Result: the `404` lines for `GET /does-not-exist` from both allocations (32 requests for status 200 and 32 for status 404 in the test run).
+
+![Grafana Explore](docs/screenshots/grafana-explore.png)
 ## Troubleshooting
 
 1. **`Permission denied` when running a script.** The file was not executable. Fixed with `chmod +x scripts/sysinfo.sh`, then recorded in Git with `git update-index --chmod=+x`.
@@ -186,7 +207,11 @@ To prove `auto_revert`, I deployed an image tag that does not exist (`-var image
 5. **hadolint warnings DL3066 and DL3025.** `USER nginx` used a name and the `HEALTHCHECK` used shell form. Changed to the numeric `USER 101:101` and the JSON form `CMD ["sh", "-c", "..."]`, so the lint job passes.
 6. **`nomad job validate` warning: services defined but no `shutdown_delay`.** Added `shutdown_delay = "5s"` to the group, and the warning disappeared.
 7. **A failed deployment took about 10 minutes to roll back.** Nomad waits for the progress deadline (10 minutes by default) before `auto_revert` triggers, and `reschedule` was unlimited, so it kept retrying meanwhile. With more time I would shorten `progress_deadline` in the `update` block.
+8. **Promtail and Loki exited with `is a directory`.** The config files did not exist when `docker compose up` ran, so Docker created empty directories with those names and mounted them. Removed the directories with `rmdir`, created the files, checked them with `ls -l`, and started again.
+9. **Loki exited with `mkdir /loki/chunks: permission denied`.** The named volume was owned by root and Loki runs as UID 10001. Added a one-shot `loki-init` service that runs `chown -R 10001:10001 /loki`, and made `loki` depend on it with `condition: service_completed_successfully`.
 ## Known limitations
 
 - Nomad and Consul run in single-node `-dev` mode, with no TLS, ACLs or persistent state, and both allocations share one machine, so there is no real high availability.
 - The job pulls a public image by commit SHA. A private registry would need credentials, for example from Nomad Variables.
+- Promtail reached end of life on 2 March 2026. It is used because the assessment asks for it. In production I would use Grafana Alloy, its supported successor.
+- Grafana runs with its default `admin` login on a local volume, and Loki stores data on the filesystem with no retention policy or authentication.
