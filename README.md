@@ -28,8 +28,25 @@ source (GitHub) --> CI (GitHub Actions: lint, build, test, publish)
 
 ## Quick Start
 
-[Fill in at the end: from clone to running application in under ten commands.]
+Prerequisites from the table above must be installed. Clone and run the container, then check it:
 
+```sh
+git clone https://github.com/biig5/devops-intern-final.git && cd devops-intern-final
+docker build --build-arg BUILD_SHA="$(git rev-parse HEAD)" -t devops-intern-final:local ./app
+docker run -d --name web -p 8080:8080 devops-intern-final:local
+./scripts/healthcheck.sh http://localhost:8080
+```
+
+To run it on Nomad and watch its logs in Loki (use two extra terminals for the first two commands, and stop the `web` container first with `docker rm -f web`):
+
+```sh
+consul agent -dev
+sudo nomad agent -dev
+nomad job run nomad/nginx-app.nomad.hcl
+docker compose -f monitoring/docker-compose.yaml up -d
+```
+
+Then open http://localhost:3000 (Grafana, login `admin` / `LordAkins`), add a Loki data source with the URL `http://loki:3100`, and run `{job="nginx-app"}` in Explore.
 ## Task 1: Source control
 
 [Fill in: branches used, pull request link, release tag.]
@@ -74,14 +91,16 @@ shellcheck scripts/healthcheck.sh
 Success case:
 
 ```text
-[paste the real output of the example.com run here]
+FAIL: http://example.com returned HTTP 000 (expected 200)
+Could not connect. Is the application running and is the URL correct?
 exit code: 0
 ```
 
 Failure case (nothing is listening on the port):
 
 ```text
-[paste the real output of the localhost:9999 run here]
+FAIL: http://localhost:9999 returned HTTP 000 (expected 200)
+Could not connect. Is the application running and is the URL correct?
 exit code: 1
 ```
 ## Task 3: Containerisation
@@ -163,7 +182,147 @@ sudo nomad agent -dev
 Validate, plan, run, status and a request through the dynamic port:
 
 ```text
-[paste the contents of ~/task5-final-evidence.txt here]
+== nomad job stop (start from a clean state) ==
+==> 2026-12-29T00:40:31+01:00: Monitoring evaluation "24d78a07"
+    2026-12-29T00:40:31+01:00: Evaluation triggered by job "nginx-app"
+    2026-12-29T00:40:32+01:00: Evaluation status changed: "pending" -> "complete"
+==> 2026-12-29T00:40:32+01:00: Evaluation "24d78a07" finished with status "complete"
+
+== nomad job validate ==
+Job validation successful
+
+== nomad job plan ==
++ Job: "nginx-app"
++ Task Group: "web" (2 create)
+  + Task: "nginx" (forces create)
+
+Scheduler dry-run:
+- All tasks successfully allocated.
+
+Job Modify Index: 0
+To submit the job with version verification run:
+
+nomad job run -check-index 0 nomad/nginx-app.nomad.hcl
+
+When running the job with the check-index flag, the job will only be run if the
+job modify index given matches the server-side version. If the index has
+changed, another user has modified the job and the plan's results are
+potentially invalid.
+
+== nomad job run ==
+
+
+==> View this job in the Web UI: http://127.0.0.1:4646/ui/jobs/nginx-app@default
+
+==> 2026-12-29T00:40:32+01:00: Monitoring evaluation "82ff54ae"
+    2026-12-29T00:40:32+01:00: Evaluation triggered by job "nginx-app"
+    2026-12-29T00:40:33+01:00: Evaluation within deployment: "56a70afb"
+    2026-12-29T00:40:33+01:00: Allocation "048e5267" created: node "c324d8bc", group "web"
+    2026-12-29T00:40:33+01:00: Allocation "c845c350" created: node "c324d8bc", group "web"
+    2026-12-29T00:40:33+01:00: Evaluation status changed: "pending" -> "complete"
+==> 2026-12-29T00:40:33+01:00: Evaluation "82ff54ae" finished with status "complete"
+==> 2026-12-29T00:40:33+01:00: Monitoring deployment "56a70afb"
+    
+2026-12-29T00:40:33+01:00
+ID          = 56a70afb
+Job ID      = nginx-app
+Job Version = 0
+Status      = running
+Description = Deployment is running
+
+Deployed
+Task Group  Auto Revert  Desired  Placed  Healthy  Unhealthy  Progress Deadline
+web         true         2        2       0        0          2026-12-29T00:50:32+01:00
+    
+2026-12-29T00:40:47+01:00
+ID          = 56a70afb
+Job ID      = nginx-app
+Job Version = 0
+Status      = running
+Description = Deployment is running
+
+Deployed
+Task Group  Auto Revert  Desired  Placed  Healthy  Unhealthy  Progress Deadline
+web         true         2        2       1        0          2026-12-29T00:50:47+01:00
+    
+2026-12-29T00:40:53+01:00
+ID          = 56a70afb
+Job ID      = nginx-app
+Job Version = 0
+Status      = running
+Description = Deployment is running
+
+Deployed
+Task Group  Auto Revert  Desired  Placed  Healthy  Unhealthy  Progress Deadline
+web         true         2        2       2        0          2026-12-29T00:50:53+01:00
+    
+2026-12-29T00:40:55+01:00
+ID          = 56a70afb
+Job ID      = nginx-app
+Job Version = 0
+Status      = successful
+Description = Deployment completed successfully
+
+Deployed
+Task Group  Auto Revert  Desired  Placed  Healthy  Unhealthy  Progress Deadline
+web         true         2        2       2        0          2026-12-29T00:50:53+01:00
+
+== nomad job status ==
+ID            = nginx-app
+Name          = nginx-app
+Submit Date   = 2026-12-29T00:40:32+01:00
+Type          = service
+Priority      = 50
+Datacenters   = dc1
+Namespace     = default
+Node Pool     = default
+Status        = running
+Periodic      = false
+Parameterized = false
+
+Summary
+Task Group  Queued  Starting  Running  Failed  Complete  Lost  Unknown
+web         0       0         2        0       0         0     0
+
+Latest Deployment
+ID          = 56a70afb
+Status      = successful
+Description = Deployment completed successfully
+
+Deployed
+Task Group  Auto Revert  Desired  Placed  Healthy  Unhealthy  Progress Deadline
+web         true         2        2       2        0          2026-12-29T00:50:53+01:00
+
+Allocations
+ID        Node ID   Task Group  Version  Desired  Status   Created  Modified
+048e5267  c324d8bc  web         0        run      running  22s ago  1s ago
+c845c350  c324d8bc  web         0        run      running  22s ago  7s ago
+
+
+==> View job details and metrics in the Web UI: http://127.0.0.1:4646/ui/jobs/nginx-app@default
+
+== Consul service and health checks ==
+consul
+nginx-app
+nomad
+nomad-client
+"Name": "service: \"
+"Status": "passing"
+"Name": "service: \"
+"Status": "passing"
+== app reached through its Nomad dynamic port ==
+HTTP/1.1 200 OK
+Server: nginx/1.27.5
+Date: Mon, 28 Dec 2026 23:41:03 GMT
+Content-Type: text/plain
+Content-Length: 3
+Connection: keep-alive
+X-Build-SHA: 67dd7e2c5adabbb16757825ec459439477b60064
+
+ok
+
+OK: http://127.0.0.1:26667 returned HTTP 200
+exit code: 0
 ```
 
 ### Rolling update with automatic rollback
@@ -171,7 +330,44 @@ Validate, plan, run, status and a request through the dynamic port:
 To prove `auto_revert`, I deployed an image tag that does not exist (`-var image_tag=does-not-exist`). Nomad replaced one allocation, which could not pull the image, and kept the other one serving. After the progress deadline the deployment failed and Nomad rolled back to the last stable version by itself.
 
 ```text
-[paste the failed deployment status and the allocation events from ~/task5-evidence-clean.txt here]
+== failed deployment (bad image tag) ==
+ID          = 623fa12c
+Job ID      = nginx-app
+Job Version = 2
+Status      = failed
+Description = Failed due to progress deadline - rolling back to job version 1
+
+Deployed
+Task Group  Auto Revert  Desired  Placed  Healthy  Unhealthy  Progress Deadline
+web         true         2        1       0        1          2026-12-29T00:32:01+01:00
+
+
+==> View all deployments for this job in the Web UI: http://127.0.0.1:4646/ui/jobs/nginx-app/deployments
+
+== why the bad allocation failed ==
+
+
+==> View allocation details in the Web UI: http://127.0.0.1:4646/ui/allocations/0545e320-9ecc-c878-533a-9f5bdb277777
+100 MHz  64 MiB  300 MiB  
+
+Task Events:
+Started At     = N/A
+Finished At    = 2026-12-28T23:32:03Z
+Total Restarts = 8
+Last Restart   = 2026-12-29T00:27:55+01:00
+
+Recent Events:
+Time                       Type            Description
+2026-12-29T00:27:55+01:00  Restarting      Exceeded allowed attempts, applying a delay - Task restarting in 4m8.175137843s
+2026-12-29T00:27:55+01:00  Driver Failure  Failed to pull `ghcr.io/biig5/devops-intern-final:does-not-exist`: Error response from daemon: failed to resolve reference "ghcr.io/biig5/devops-intern-final:does-not-exist": ghcr.io/biig5/devops-intern-final:does-not-exist: not found
+2026-12-29T00:27:54+01:00  Driver          Downloading image
+2026-12-29T00:27:37+01:00  Restarting      Task restarting in 16.911711649s
+2026-12-29T00:27:37+01:00  Driver Failure  Failed to pull `ghcr.io/biig5/devops-intern-final:does-not-exist`: Error response from daemon: failed to resolve reference "ghcr.io/biig5/devops-intern-final:does-not-exist": ghcr.io/biig5/devops-intern-final:does-not-exist: not found
+2026-12-29T00:27:35+01:00  Driver          Downloading image
+2026-12-29T00:27:20+01:00  Restarting      Task restarting in 15.389772805s
+2026-12-29T00:27:20+01:00  Driver Failure  Failed to pull `ghcr.io/biig5/devops-intern-final:does-not-exist`: Error response from daemon: failed to resolve reference "ghcr.io/biig5/devops-intern-final:does-not-exist": ghcr.io/biig5/devops-intern-final:does-not-exist: not found
+2026-12-29T00:27:18+01:00  Driver          Downloading image
+2026-12-29T00:27:03+01:00  Restarting      Task restarting in 15.17570374s
 ```
 ## Task 6: Log aggregation with Loki
 
